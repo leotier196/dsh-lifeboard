@@ -1839,7 +1839,11 @@ export async function apply(ctx, config) {
         if (target >= 0) lines[target] = entry
         else lines.splice(j, 0, entry)
       } else {
-        lines.splice(j, 0, entry)
+        // 2026-12-02 修：一键打卡不该一天堆四条——段内最后一条若也是「看板打卡」，就地替换
+        let last = -1
+        for (let k = idx + 1; k < j; k++) if (/^\s*-/.test(lines[k])) last = k
+        if (last >= 0 && /看板打卡/.test(lines[last])) lines[last] = entry
+        else lines.splice(j, 0, entry)
       }
     } else {
       while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop()

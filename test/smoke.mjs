@@ -269,6 +269,12 @@ check('手改情绪：只留一条记录', moodEdit.ok === true && moodBullets.l
 check('手改情绪：内容被替换', /会议扯皮，有点烦/.test(moodBullets[0] ?? '') && !/一般/.test(moodBullets[0] ?? ''))
 const boardAfterEdit = (await call('/api/lifeboard/board', {})).value.health
 check('手改后看板显示新情绪', String(boardAfterEdit?.mood?.latest ?? '').includes('会议扯皮'), JSON.stringify(boardAfterEdit?.mood?.latest))
+// 2026-12-02 修：一键打卡一天点四次不该堆四条，只保留最后一条
+await writeFile(path.join(vault, '_assistant', 'life', 'log', `${todayKey}.md`), `# ${todayKey}\n\n## 情绪\n\n（待记）\n`)
+for (const m of ['饱满', '正常', '一般', '低迷']) await call('/api/lifeboard/mood', { mood: m })
+const logPunch = await readFileText(path.join(vault, '_assistant', 'life', 'log', `${todayKey}.md`))
+const punchLines = logPunch.split('\n').filter((l) => /看板打卡/.test(l))
+check('连点打卡只留一条', punchLines.length === 1 && /低迷/.test(punchLines[0]), JSON.stringify(punchLines))
 // 还原，给下一段 vault2 让路
 await call('/api/lifeboard/settings', { action: 'save', values: { vaultRoot: '' } })
 
