@@ -7,6 +7,9 @@ import os from 'node:os'
 import path from 'node:path'
 import * as plugin from '../index.js'
 
+import { readFile as readFileRaw } from 'node:fs/promises'
+const readFileText = (p) => readFileRaw(p, 'utf8')
+
 const results = []
 const check = (name, ok, extra = '') => {
   results.push([name, ok, extra])
@@ -21,6 +24,10 @@ const routes = {}
 // fixture 日期必须跟"今天"走：写死会在第二天起让 today 断言全挂（2026-11-10 修）
 const now = new Date()
 const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+const gapDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 2)
+const gapKey = `${gapDay.getFullYear()}-${String(gapDay.getMonth() + 1).padStart(2, '0')}-${String(gapDay.getDate()).padStart(2, '0')}`
+const blankDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+const blankKey = `${blankDay.getFullYear()}-${String(blankDay.getMonth() + 1).padStart(2, '0')}-${String(blankDay.getDate()).padStart(2, '0')}`
 
 async function seed() {
   await mkdir(path.join(vault, '_assistant', 'life', 'log'), { recursive: true })
@@ -57,6 +64,21 @@ async function seed() {
   - **早餐合计：蛋白 ~26g · 热量 ~330 kcal**
 - **今日累计（日终）**：蛋白 **~26g** · 热量 **~330 kcal**
 `)
+  // 2026-12-02：造「2 天前称了 71、昨天没称」的序列，验证空白日按最近一次体重延续
+  await writeFile(path.join(vault, '_assistant', 'life', 'log', `${gapKey}.md`), `# ${gapKey}
+
+## 健康
+
+| 指标 | 数值 |
+|:--|:--|
+| 体重 | **71.0 kg** |
+`)
+  await writeFile(path.join(vault, '_assistant', 'life', 'log', `${blankKey}.md`), `# ${blankKey}
+
+## 三餐
+
+- 外食，未记
+`)
   await writeFile(path.join(vault, '_assistant', 'TODO.md'), `# 待办
 
 - [ ] 🧪 测试条目 | 截止：2026-01-05 | #工作
@@ -65,6 +87,7 @@ async function seed() {
   await writeFile(path.join(vault, '_assistant', 'life', 'private', '资产快照.tsv'), `日期\t类别\t名称\t金额万
 2026-11-09\t基金\t某基金\t30
 2026-11-09\t现金\t余额宝\t10
+2026-11-09\t合计\t合计\t40
 `)
   await writeFile(path.join(vault, '_assistant', 'life', 'private', '消费流水.tsv'), `日期\t类别\t金额元\t渠道\t备注
 2026-11-09\t外食\t50\t到店\t午餐
@@ -102,11 +125,31 @@ let r = await call('/api/lifeboard/board', {})
 let v = r.value
 check('健康卡可用', v.health?.available === true, JSON.stringify({ w: v.health?.weightKg, p: v.health?.protein }))
 check('体重解析 70.0', v.health?.weightKg === 70)
+check('空白日体重沿用最近一次（2026-12-02 修）', (() => {
+  const ser = v.health?.series ?? []
+  const base = ser.find((d) => d.date === gapKey)
+  const blank = ser.find((d) => d.date === blankKey)
+  return Boolean(base) && base.weightKg === 71 && base.carried === false &&
+    Boolean(blank) && blank.weightKg === 71 && blank.carried === true &&
+    ser.every((d) => d.date !== todayKey || d.weightKg === 70)
+})(), JSON.stringify(v.health?.series))
 check('蛋白解析 26g（合计行）', v.health?.protein?.today?.grams === 26 && v.health.protein.today.partial === false)
 check('任务卡有 1 条待办', v.tasks?.available === true && v.tasks.openCount === 1)
 check('书架卡可用', v.shelf?.available === true && v.shelf.count === 1)
 check('默认不含财务（敏感）', v.finance === undefined && v.assets === undefined)
-check('五卡默认全开', JSON.stringify(v.cards) === JSON.stringify({ health: true, tasks: true, assets: true, mood: true, shelf: true }))
+check('五卡默认全开（情绪/运动/睡眠 同卡三板块）', JSON.stringify(v.cards) === JSON.stringify({ health: true, tasks: true, assets: true, mood: true, shelf: true }), JSON.stringify(v.cards))
+
+// CSS 卫生检查（2026-12-02）：括号不平衡会让后面的规则整段失效，波及其他卡片
+{
+  const csrc = await readFileText(new URL('../client.js', import.meta.url))
+  const a = csrc.indexOf('const CSS = `') + 'const CSS = `'.length
+  const b = csrc.indexOf('\n`', a)
+  const css = csrc.slice(a, b)
+  const open = (css.match(/\{/g) || []).length
+  const close = (css.match(/\}/g) || []).length
+  const bad = /\{\.lb-[a-z-]+\{/.test(css) // 形如「.a{.b{」的粘连错误
+  check('CSS 括号平衡、无粘连选择器', open === close && !bad, `{ ${open} / } ${close}${bad ? ' / 粘连' : ''}`)
+}
 
 // 2) 财务/资产：带 include 才出
 r = await call('/api/lifeboard/board', { include: ['finance'] })
@@ -114,6 +157,7 @@ v = r.value
 check('include=finance 才下发资产', v.finance?.assets?.available === true)
 check('资产合计 40 万', v.finance?.assets?.total === 40)
 check('资产类别占比正确', v.finance?.assets?.groups?.length === 2 && v.finance.assets.groups[0].pct === 75)
+check('合计行不重复计入（回归 2026-11-25）', v.finance?.assets?.total === 40 && !v.finance.assets.groups.some((g) => /合计|总计/.test(g.group)))
 
 // 3) 设置：读默认值
 r = await call('/api/lifeboard/settings', { action: 'get' })
@@ -183,6 +227,50 @@ check('示例数据有健康卡', r.value.health?.available === true && Number.i
 check('示例数据有资产卡', r.value.finance?.assets?.available === true)
 r = await call('/api/lifeboard/settings', { action: 'save', values: { demoMode: false, vaultRoot: '' } })
 check('关闭示例预览', r.ok === true)
+
+
+// 7.5) 睡眠打卡（2026-12-02 leo）：默认 23:30 / 08:00，写进当天日志「## 睡眠」，重复打卡覆盖
+// 上一段把 vaultRoot 清空过，这里放回来再测睡眠打卡
+await call('/api/lifeboard/settings', { action: 'save', values: { vaultRoot: vault } })
+let sl = await call('/api/lifeboard/sleep', {})
+check('睡眠打卡默认 23:30 → 08:00', sl.ok === true && sl.value.start === '23:30' && sl.value.end === '08:00' && sl.value.hours === 8.5, JSON.stringify(sl.value))
+check('睡眠默认记到前一天（昨晚）', sl.value.date === blankKey, JSON.stringify({ got: sl.value.date, want: blankKey }))
+const logToday = await readFileText(path.join(vault, '_assistant', 'life', 'log', `${blankKey}.md`))
+check('睡眠写进前一天的 ## 睡眠 段', /##\s*睡眠/.test(logToday) && /23:30 睡 → 08:00 起/.test(logToday) && /8\.5 小时/.test(logToday))
+let boardSl = (await call('/api/lifeboard/board', {})).value.health?.sleep
+const yday = (boardSl?.week ?? []).find((d) => d.date === blankKey)
+check('看板回读前一天睡眠', yday?.start === '23:30' && yday?.end === '08:00' && yday?.hours === 8.5, JSON.stringify(yday))
+sl = await call('/api/lifeboard/sleep', { start: '00:15', end: '07:00' })
+const logToday2 = await readFileText(path.join(vault, '_assistant', 'life', 'log', `${blankKey}.md`))
+check('改时间再记 = 覆盖旧记录', sl.ok === true && sl.value.hours === 6.8 && !/23:30 睡/.test(logToday2) && /00:15 睡 → 07:00 起/.test(logToday2), JSON.stringify(sl.value))
+sl = await call('/api/lifeboard/sleep', { start: 'bad', end: '25:99' })
+check('非法时间回退默认值', sl.ok === true && sl.value.start === '23:30' && sl.value.end === '08:00', JSON.stringify(sl.value))
+// 12-02 修：情绪段里混进「12:4x leo 裁定：…」这种流水行，不能当成情绪
+await writeFile(path.join(vault, '_assistant', 'life', 'log', `${todayKey}.md`), `# ${todayKey}
+
+## 情绪
+
+（待记）
+- 12:4x **leo 裁定：睡眠缺记=没带 Apple Watch 睡觉，忽略不计**——移出晚检预警项
+
+## 睡眠
+
+- **23:30 睡 → 08:00 起**（8.5 小时）
+`)
+const moodBoard = (await call('/api/lifeboard/board', {})).value.health
+check('流水行不算情绪', moodBoard?.mood?.latest === null || !/裁定/.test(String(moodBoard?.mood?.latest)), JSON.stringify(moodBoard?.mood?.latest))
+check('情绪段空着 = 没打卡', moodBoard?.moodDays === 0, String(moodBoard?.moodDays))
+// 情绪手改（2026-12-02 leo）：先打卡再手改 → 只留一条、内容是手改的
+await call('/api/lifeboard/mood', { mood: '一般' })
+const moodEdit = await call('/api/lifeboard/mood', { text: '😮‍💨 会议扯皮，有点烦' })
+const logAfterEdit = await readFileText(path.join(vault, '_assistant', 'life', 'log', `${todayKey}.md`))
+const moodBullets = logAfterEdit.split('\n').filter((l) => /^-/.test(l.trim()) && /看板/.test(l))
+check('手改情绪：只留一条记录', moodEdit.ok === true && moodBullets.length === 1, JSON.stringify(moodBullets))
+check('手改情绪：内容被替换', /会议扯皮，有点烦/.test(moodBullets[0] ?? '') && !/一般/.test(moodBullets[0] ?? ''))
+const boardAfterEdit = (await call('/api/lifeboard/board', {})).value.health
+check('手改后看板显示新情绪', String(boardAfterEdit?.mood?.latest ?? '').includes('会议扯皮'), JSON.stringify(boardAfterEdit?.mood?.latest))
+// 还原，给下一段 vault2 让路
+await call('/api/lifeboard/settings', { action: 'save', values: { vaultRoot: '' } })
 
 
 // 8) 解析容错：### 标题 / 全角数字 / 睡眠 h；缺文件给明确提示（2026-11-10）

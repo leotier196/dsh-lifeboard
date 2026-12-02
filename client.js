@@ -90,13 +90,25 @@ window.__ModuleLoader__.load({
         'health.proteinToday': '今日蛋白',
         'mood.streak': '连续 {n} 天',
         'mood.week': '近 7 天打卡',
-        'mood.title': '情绪 · 运动',
+        'mood.title': '情绪 · 运动 · 睡眠',
+        'mood.block': '情绪',
+        'sport.block': '运动',
+        'sleep.block': '睡眠',
         'mood.days': '本周情绪记录',
         'mood.unitDays': '天',
         'mood.latest': '最新情绪',
+        'mood.placeholder': '写今天的情绪…',
+        'mood.editTag': '可改',
         'mood.km': '近 7 天里程',
         'mood.kmUnit': 'km',
         'mood.checkin': '一键打卡',
+        'sleep.title': '睡眠',
+        'sleep.last': '最近一次',
+        'sleep.avg': '周均',
+        'sleep.btn': '记下',
+        'sleep.btnBusy': '记录中…',
+        'mood.editHint': '点一下就能改今天的情绪记录',
+        'sleep.hint': '默认 23:30 睡 / 08:00 起；早上点「记下」记的是昨晚，落到前一天',
         'finance.investTotal': '定投累计',
         'tasks.title': '任务',
         'tasks.open': '未完成',
@@ -216,13 +228,25 @@ window.__ModuleLoader__.load({
         'health.proteinToday': '今日蛋白',
         'mood.streak': '连续 {n} 天',
         'mood.week': '本周打卡',
-        'mood.title': 'Mind · Workout',
+        'mood.title': 'Mood · Workout · Sleep',
+        'mood.block': 'Mood',
+        'sport.block': 'Workout',
+        'sleep.block': 'Sleep',
         'mood.days': 'Mood logged this week',
         'mood.unitDays': 'days',
         'mood.latest': 'Latest mood',
+        'mood.placeholder': 'Tap to write today’s mood',
+        'mood.editTag': 'edit',
         'mood.km': 'Distance (7d)',
         'mood.kmUnit': 'km',
-        'mood.checkin': '一键打卡',
+        'mood.checkin': 'Check in',
+        'sleep.title': 'Sleep',
+        'sleep.last': 'Last',
+        'sleep.avg': 'Avg',
+        'sleep.btn': 'Log',
+        'sleep.btnBusy': 'Saving…',
+        'mood.editHint': 'Click to edit today\'s mood',
+        'sleep.hint': 'Default 23:30 → 08:00; logging in the morning writes to yesterday',
         'finance.investTotal': 'Invested total',
         'tasks.title': 'Tasks',
         'tasks.open': 'Open',
@@ -400,6 +424,35 @@ window.__ModuleLoader__.load({
 .lb-checkin-btn{font:inherit;font-size:11.5px;padding:3px 10px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);cursor:pointer;transition:color .15s,border-color .15s}
 .lb-checkin-btn:hover{color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-label-tertiary,var(--dsw-alias-border-l2))}
 .lb-checkin-btn:disabled{opacity:.5;cursor:default}
+/* 睡眠打卡（2026-12-02）：情绪·运动卡里的一行 + 两个时间 + 记录按钮 */
+/* 板块（2026-12-02 leo）：同一张卡里，情绪 / 运动 / 睡眠 各用一个带底色的小框区分 */
+.lb-block{display:flex;flex-direction:column;gap:6px;padding:9px 10px 10px;border-radius:10px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-2) 55%,transparent);border:1px solid color-mix(in srgb,var(--dsw-alias-border-l2) 65%,transparent)}
+.lb-block-k{display:flex;align-items:center;gap:5px;font:600 10px/1 var(--ds-font-family-code,ui-monospace,SFMono-Regular,Menlo,monospace);letter-spacing:.1em;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));text-transform:uppercase}
+.lb-block-k::before{content:'';width:3px;height:9px;border-radius:2px;background:var(--lb-accent,var(--dsw-alias-brand-primary));opacity:.75}
+.lb-sleep{display:flex;flex-direction:column;gap:5px;padding:0}
+.lb-sleep-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.lb-sleep-val{font:650 13px/1.2 var(--ds-font-family-code,ui-monospace,SFMono-Regular,Menlo,monospace);font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-primary)}
+.lb-sleep-val small{font-size:10px;font-weight:500;color:var(--dsw-alias-label-secondary);margin-left:3px}
+.lb-sleep-form{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.lb-time{font:inherit;font-size:11.5px;padding:2px 5px;border-radius:6px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1,transparent);color:var(--dsw-alias-label-primary);color-scheme:dark}
+.lb-time:focus-visible{outline:1px solid var(--lb-accent,var(--dsw-alias-brand-primary));outline-offset:1px}
+.lb-sleep-arrow{font-size:11px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}
+.lb-sleep-avg{font-size:10px;white-space:nowrap}
+/* 情绪手改（2026-12-02 leo）：最新情绪格点一下变输入框 */
+.lb-stat-v-btn{cursor:text}
+.lb-stat-v-btn:hover{color:var(--lb-accent,var(--dsw-alias-brand-primary))}
+.lb-edit-pencil{margin-left:4px;font-size:10px;opacity:.5}
+.lb-edit-row{display:flex;align-items:center;gap:6px}
+/* 板块内层不再套框（2026-12-02：外层已有底色） */
+.lb-mood-latest{display:flex;flex-direction:column;gap:3px;padding:0}
+.lb-edit-input{transition:border-color .15s,box-shadow .15s,background .15s}
+.lb-mood-input.lb-edit-input{font:600 15px/1.4 var(--ds-font-family-code,ui-monospace,SFMono-Regular,Menlo,monospace);padding:7px 10px;border-radius:8px;border:1px solid color-mix(in srgb,var(--lb-accent,var(--dsw-alias-brand-primary)) 45%,var(--dsw-alias-border-l2));background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 85%,transparent)}
+.lb-mood-input.lb-edit-input::placeholder{font-weight:500;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-family:inherit}
+.lb-mood-input.lb-edit-input:focus{outline:none;border-color:var(--lb-accent,var(--dsw-alias-brand-primary));box-shadow:0 0 0 3px color-mix(in srgb,var(--lb-accent,var(--dsw-alias-brand-primary)) 18%,transparent)}
+.lb-mood-save{flex:none;font-size:13px;padding:5px 9px;opacity:.55}
+.lb-mood-save-on{opacity:1;border-color:var(--lb-accent,var(--dsw-alias-brand-primary));color:var(--lb-accent,var(--dsw-alias-brand-primary))}
+.lb-edit-input{min-width:0;width:100%;font:inherit;font-size:13px;padding:5px 7px;border-radius:6px;border:1px solid var(--lb-accent,var(--dsw-alias-brand-primary));background:var(--dsw-alias-bg-layer-1,transparent);color:var(--dsw-alias-label-primary)}
+.lb-edit-input:focus-visible{outline:none}
 .lb-spark-wrap{position:relative;height:38px}
 .lb-spark{width:100%;height:38px;display:block;color:var(--lb-accent);opacity:.95}
 .lb-spark-tip{position:absolute;top:0;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;gap:1px;padding:3px 8px;border-radius:7px;color:#fff;background:color-mix(in srgb,var(--lb-accent) 84%,#000 16%);white-space:nowrap;pointer-events:none;box-shadow:0 4px 12px color-mix(in srgb,#000 18%,transparent)}
@@ -410,7 +463,8 @@ window.__ModuleLoader__.load({
 .lb-spark-empty{height:34px;border-radius:6px;background:repeating-linear-gradient(90deg,var(--dsw-alias-border-l2) 0 1px,transparent 1px 12px);opacity:.5}
 .lb-spark-label{font:500 9.5px/1 var(--ds-font-family-code,ui-monospace,SFMono-Regular,Menlo,monospace);letter-spacing:.08em;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));text-transform:uppercase}
 
-.lb-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.lb-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:0;padding:0;list-style:none} /* 2026-11-25：列数自适应，8 笔持仓也排得开 */
+.lb-stats-2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .lb-stats-6{grid-template-columns:repeat(3,minmax(0,1fr))}
 .lb-stat-warn{border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary,#f04438) 40%,transparent)}
 .lb-stat-warn .lb-stat-v{color:var(--dsw-alias-state-error-primary,#f04438)}
@@ -426,9 +480,9 @@ window.__ModuleLoader__.load({
 .lb-act-done:hover{color:var(--dsw-alias-state-success-primary,#12b76a);border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary,#12b76a) 40%,transparent)}
 .lb-stat{min-width:0;overflow:hidden;padding:8px 9px;border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-2) 55%,transparent);border:1px solid color-mix(in srgb,var(--dsw-alias-border-l2) 70%,transparent);transition:border-color .15s,background-color .15s}
 .lb-stat:hover{border-color:color-mix(in srgb,var(--lb-accent,var(--dsw-alias-brand-primary)) 30%,var(--dsw-alias-border-l2))}
-.lb-stat-k{display:block;font-size:10px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lb-stat-v{display:block;max-width:100%;margin-top:2px;overflow:hidden;text-overflow:ellipsis;font:650 14px/1.2 var(--ds-font-family-code,ui-monospace,SFMono-Regular,Menlo,monospace);font-variant-numeric:tabular-nums;white-space:nowrap}
-.lb-stat-v small{font-size:10px;font-weight:500;color:var(--dsw-alias-label-secondary);margin-left:2px}
+.lb-stat-k{display:-webkit-box;font-size:10px;color:var(--dsw-alias-label-secondary);-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all}
+.lb-stat-v{display:block;max-width:100%;margin-top:2px;font:650 14px/1.2 var(--ds-font-family-code,ui-monospace,SFMono-Regular,Menlo,monospace);font-variant-numeric:tabular-nums;white-space:normal;overflow:visible} /* 2026-11-25 修：数字+「万·占比」不再截断，放不下就换行 */
+.lb-stat-v small{display:block;font-size:10px;font-weight:500;color:var(--dsw-alias-label-secondary);margin-top:1px;white-space:nowrap}
 
 .lb-rows{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:1px}
 .lb-row{display:flex;align-items:baseline;gap:8px;min-width:0;overflow:hidden;padding:4px 0;font-size:12.5px}
@@ -567,9 +621,15 @@ window.__ModuleLoader__.load({
       const vals = pts.map((d) => d.weightKg)
       const min = Math.min(...vals)
       const max = Math.max(...vals)
-      const span = max - min || 1
+      // 2026-12-02 修：全段体重相同时（min=max）旧逻辑把线贴在最底边，看起来像「图没了」。
+      // 现在：拉平就画在中线，并且给 ±0.2kg 的虚拟幅度，避免一有差就顶格。
+      const flat = max - min < 0.05
+      const pad = flat ? 0.2 : 0
+      const lo = min - pad
+      const hi = max + pad
+      const span = hi - lo || 1
       const step = width / (pts.length - 1)
-      const coords = vals.map((v, i) => [i * step, height - 3 - ((v - min) / span) * (height - 8)])
+      const coords = vals.map((v, i) => [i * step, height - 3 - ((v - lo) / span) * (height - 8)])
       const points = coords.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
       const [lastX, lastY] = coords[coords.length - 1]
       // 悬停：按鼠标横向位置吸附到最近的一天（2026-11-10 leo 要「趋势图上的悬停数字」）
@@ -786,7 +846,7 @@ window.__ModuleLoader__.load({
     function AssetCard({ t, finance }) {
       const A = finance.assets
       const groups = Array.isArray(A.groups) ? A.groups : []
-      const top = Array.isArray(A.top) ? A.top : []
+      const top = Array.isArray(A.holdings) ? A.holdings : Array.isArray(A.top) ? A.top : [] // 2026-11-25：明细全显示，不再截 5 笔（白酒/红利曾被砍）
       const spend = finance.available === true ? finance : null
       return h('section', { className: 'lb-card', style: { '--lb-accent': 'var(--dsw-alias-state-success-primary,#12b76a)' } },
         h(CardHead, { icon: '💼', title: t('assets.title'), dot: true, tag: t('assets.asOf') + ' ' + String(A.asOf).slice(5) }),
@@ -887,25 +947,92 @@ window.__ModuleLoader__.load({
       const mood = absent ? null : (M ? M.latest : health.moodLatest)
       const streak = absent || !M ? 0 : M.streak
       const dots = !absent && M ? M.days : []
+      // 运动 / 睡眠：与情绪同一张卡，但各自成「板块」（2026-12-02 leo）
       const ex = absent ? 0 : health.exerciseDays
       const km = absent ? 0 : health.weekKm
+      const S = absent ? null : (health.sleep ?? null)
+      const [startSel, setStartSel] = useState(null)
+      const [endSel, setEndSel] = useState(null)
+      const [sleepBusy, setSleepBusy] = useState(false)
+      const startVal = startSel ?? S?.defaults?.start ?? '23:30'
+      const endVal = endSel ?? S?.defaults?.end ?? '08:00'
+      // 最新情绪手改（2026-12-02 leo：做成一眼可见的常驻输入框，不再是「点文本才变输入」）
+      const [moodDraft, setMoodDraft] = useState(mood ?? '')
+      const [moodDirty, setMoodDirty] = useState(false)
+      useEffect(() => { if (!moodDirty) setMoodDraft(mood ?? '') }, [mood, moodDirty])
+      const saveMoodText = () => {
+        const v = moodDraft.replace(/[\r\n]+/g, ' ').trim().slice(0, 24)
+        setMoodDirty(false)
+        if (v === '' || v === (mood ?? '')) return
+        fetch('api/lifeboard/mood', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: v }) })
+          .catch(() => {})
+          .finally(() => { if (onChanged) onChanged() })
+      }
+      const logSleep = () => {
+        setSleepBusy(true)
+        fetch('api/lifeboard/sleep', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ start: startVal, end: endVal }) })
+          .catch(() => {})
+          .finally(() => { setSleepBusy(false); if (onChanged) onChanged() })
+      }
       return h('section', { className: 'lb-card', style: { '--lb-accent': 'var(--dsw-alias-state-business-primary,#14b8a6)' } },
         h(CardHead, { icon: '🧠', title: t('mood.title'), dot: !absent }),
-        h('p', { className: 'lb-metric' },
-          h('span', { className: 'lb-big' }, days),
-          h('span', { className: 'lb-unit' }, '/ 7'),
-          h('span', { className: 'lb-metric-sub' }, t('mood.week')),
-          streak > 0 ? h('span', { className: 'lb-delta lb-delta-down' }, t('mood.streak').replace('{n}', String(streak))) : null),
-        dots.length > 0
-          ? h('div', { className: 'lb-mood-dots' }, dots.map((d) => h('i', { key: d.date, className: 'lb-mdot' + (d.logged ? ' lb-mdot-on' : ''), title: d.date.slice(5) })))
-          : null,
-        h('ul', { className: 'lb-stats' },
-          h('li', { className: 'lb-stat', title: mood ?? '' }, h('span', { className: 'lb-stat-k' }, t('mood.latest')), h('span', { className: 'lb-stat-v' }, mood ?? '—')),
-          h('li', { className: 'lb-stat' }, h('span', { className: 'lb-stat-k' }, t('health.exercise')), h('span', { className: 'lb-stat-v' }, ex, h('small', null, t('health.exerciseSuffix')))),
-          h('li', { className: 'lb-stat' }, h('span', { className: 'lb-stat-k' }, t('mood.km')), h('span', { className: 'lb-stat-v' }, km > 0 ? km : '—', h('small', null, km > 0 ? t('mood.kmUnit') : '')))),
-        h('div', { className: 'lb-checkin' },
-          h('span', { className: 'lb-stat-k' }, t('mood.checkin')),
-          MOOD_CHOICES.map(([emoji, m]) => h('button', { key: m, className: 'lb-checkin-btn', disabled: checking, onClick: () => checkin(m) }, emoji + ' ' + m))),
+
+        h('div', { className: 'lb-block' },
+          h('span', { className: 'lb-block-k' }, t('mood.block')),
+          h('p', { className: 'lb-metric' },
+            h('span', { className: 'lb-big' }, days),
+            h('span', { className: 'lb-unit' }, '/ 7'),
+            h('span', { className: 'lb-metric-sub' }, t('mood.week')),
+            streak > 0 ? h('span', { className: 'lb-delta lb-delta-down' }, t('mood.streak').replace('{n}', String(streak))) : null),
+          dots.length > 0
+            ? h('div', { className: 'lb-mood-dots' }, dots.map((d) => h('i', { key: d.date, className: 'lb-mdot' + (d.logged ? ' lb-mdot-on' : ''), title: d.date.slice(5) })))
+            : null,
+          h('div', { className: 'lb-mood-latest' },
+            h('span', { className: 'lb-stat-k' }, t('mood.latest')),
+            h('div', { className: 'lb-edit-row' },
+              h('input', {
+                className: 'lb-edit-input lb-mood-input',
+                value: moodDraft,
+                maxLength: 24,
+                placeholder: t('mood.placeholder'),
+                'aria-label': t('mood.latest'),
+                onChange: (e) => { setMoodDraft(e.target.value); setMoodDirty(true) },
+                onKeyDown: (e) => { if (e.key === 'Enter') e.currentTarget.blur() },
+                onBlur: () => saveMoodText(),
+              }),
+              h('button', {
+                className: 'lb-checkin-btn lb-mood-save' + (moodDirty ? ' lb-mood-save-on' : ''),
+                onMouseDown: (e) => e.preventDefault(),
+                onClick: saveMoodText,
+                title: t('mood.editHint'),
+              }, '✓'))),
+          h('div', { className: 'lb-checkin' },
+            h('span', { className: 'lb-stat-k' }, t('mood.checkin')),
+            MOOD_CHOICES.map(([emoji, m]) => h('button', { key: m, className: 'lb-checkin-btn', disabled: checking, onClick: () => checkin(m) }, emoji + ' ' + m)))),
+
+        h('div', { className: 'lb-block' },
+          h('span', { className: 'lb-block-k' }, t('sport.block')),
+          h('ul', { className: 'lb-stats lb-stats-2' },
+            h('li', { className: 'lb-stat' }, h('span', { className: 'lb-stat-k' }, t('health.exercise')), h('span', { className: 'lb-stat-v' }, ex, h('small', null, t('health.exerciseSuffix')))),
+            h('li', { className: 'lb-stat' }, h('span', { className: 'lb-stat-k' }, t('mood.km')), h('span', { className: 'lb-stat-v' }, km > 0 ? km : '—', h('small', null, km > 0 ? t('mood.kmUnit') : ''))))),
+
+        h('div', { className: 'lb-block' },
+          h('span', { className: 'lb-block-k' }, t('sleep.block')),
+          h('div', { className: 'lb-sleep' },
+            h('div', { className: 'lb-sleep-head' },
+              h('span', { className: 'lb-stat-k' }, t('sleep.last')),
+              h('span', { className: 'lb-sleep-val' },
+                S && S.today ? `${S.today.start ?? '—'} → ${S.today.end ?? '—'}` : '—',
+                S && S.today ? h('small', null, S.today.hours + 'h · ' + String(S.today.date).slice(5)) : null)),
+            h('div', { className: 'lb-sleep-form' },
+              h('input', { type: 'time', className: 'lb-time', step: 300, value: startVal, 'aria-label': t('sleep.title') + ' 睡', onChange: (e) => setStartSel(e.target.value) }),
+              h('span', { className: 'lb-sleep-arrow' }, '→'),
+              h('input', { type: 'time', className: 'lb-time', step: 300, value: endVal, 'aria-label': t('sleep.title') + ' 起', onChange: (e) => setEndSel(e.target.value) }),
+              h('button', { className: 'lb-checkin-btn', disabled: sleepBusy, onClick: logSleep, title: t('sleep.hint') }, sleepBusy ? t('sleep.btnBusy') : '🌙 ' + t('sleep.btn'))),
+            S && S.avgHours !== null && S.avgHours !== undefined
+              ? h('span', { className: 'lb-dim lb-sleep-avg' }, t('sleep.avg') + ' ' + S.avgHours + 'h · ' + S.days + '/7')
+              : null)),
+
         h(SrcLink, { t, path: absent ? '_assistant/life/log/' : health.src }, t('source.health').replace('{date}', absent ? '…' : health.date)))
     }
 

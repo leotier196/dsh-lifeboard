@@ -40,7 +40,7 @@ let RUNTIME_CONFIG = {}
 /** 配置版本号：设置一改就 +1，让 vault 根缓存失效（否则切演示/换路径读的还是老目录） */
 let CONFIG_EPOCH = 0
 
-const SETTINGS_KEYS = ['vaultRoot', 'logDir', 'todoFile', 'assetsFile', 'financeFile', 'shelfDir', 'coverDir', 'excerptDir', 'backupDir', 'windowDays', 'proteinTarget', 'proteinTolerance', 'fatGoalKg', 'cards', 'demoMode', 'demoCoverDir', 'einkEnable', 'einkPort', 'einkKindleDir', 'fieldAliases', 'fieldAliasText']
+const SETTINGS_KEYS = ['vaultRoot', 'logDir', 'todoFile', 'assetsFile', 'financeFile', 'shelfDir', 'coverDir', 'excerptDir', 'backupDir', 'windowDays', 'proteinTarget', 'proteinTolerance', 'fatGoalKg', 'cards', 'demoMode', 'demoCoverDir', 'einkEnable', 'einkPort', 'einkKindleDir', 'fieldAliases', 'fieldAliasText', 'sleepStart', 'sleepEnd']
 
 function settingsFile() {
   return path.join(process.env.HOME || '', '.dsh', 'storages', 'dsh-lifeboard', 'settings.json')
@@ -93,6 +93,8 @@ function applySettings(settings) {
   if (Number.isFinite(settings?.proteinTarget)) cfgProteinTarget = settings.proteinTarget
   if (Number.isFinite(settings?.proteinTolerance)) cfgProteinTolerance = settings.proteinTolerance
   if (Number.isFinite(settings?.fatGoalKg)) cfgFatGoalKg = settings.fatGoalKg
+  if (isHHMM(settings?.sleepStart)) cfgSleepStart = settings.sleepStart
+  if (isHHMM(settings?.sleepEnd)) cfgSleepEnd = settings.sleepEnd
 }
 /** 配置 schema：Schemastery 可选（缺依赖时退回原始透传，不阻塞激活） */
 async function loadConfigSchema() {
@@ -121,6 +123,8 @@ async function loadConfigSchema() {
       proteinTarget: z.number().default(130),
       proteinTolerance: z.number().default(10),
       fatGoalKg: z.number().default(6.1),
+      sleepStart: z.string().default('23:30'),
+      sleepEnd: z.string().default('08:00'),
       cards,
       demoMode: z.boolean().default(false),
       demoCoverDir: z.string().default(''),
@@ -168,6 +172,8 @@ let cfgProteinTarget = 130 // 可在 row config 用 proteinTarget 覆盖
 let cfgFieldAliases = {} // 字段映射表：{ weight: ['我的体重'], ... }（2026-11-10 M2）
 let cfgProteinTolerance = 0.05 // 达标容差（130 × 0.95 ≈ 124g 起算）
 let cfgFatGoalKg = 6.1 // 可在 row config 用 fatGoalKg 覆盖
+let cfgSleepStart = '23:30' // 睡眠打卡默认就寝（config.sleepStart 覆盖）
+let cfgSleepEnd = '08:00' // 睡眠打卡默认起床（config.sleepEnd 覆盖）
 let todoCache = null // { mtimeMs, value }
 
 function sectionsOf(markdown) {
@@ -204,6 +210,22 @@ function tableCell(sectionText, label) {
 
 const tableMetric = (sectionText, label) => tableCell(sectionText, label).value
 
+/** HH:MM 合法性（睡眠打卡用） */
+function isHHMM(v) {
+  return typeof v === 'string' && /^([01]?\d|2[0-3]):[0-5]\d$/.test(v.trim())
+}
+
+/** 就寝 → 起床的时长（跨零点自动 +24h），保留 1 位小数 */
+function sleepHoursBetween(start, end) {
+  const toMin = (v) => {
+    const [h, m] = String(v).split(':').map(Number)
+    return h * 60 + m
+  }
+  let diff = toMin(end) - toMin(start)
+  if (diff <= 0) diff += 24 * 60
+  return Math.round((diff / 60) * 10) / 10
+}
+
 function foldDay(date, markdown) {
   markdown = normalizeDigits(markdown).replace(/^\uFEFF/, '')
   const sections = sectionsOf(markdown)
@@ -213,6 +235,10 @@ function foldDay(date, markdown) {
   const sports = pickSection(/运动|^exercise$|^sport/i)
 
   // 睡眠：7.5 小时 / 7.5h / 450 分钟 / sleep: 7.5 都认（2026-11-10 兼容层）
+  // 睡眠打卡（2026-12-02）：`- 23:30 睡 → 08:00 起（8.5 小时）` 认就寝/起床两个时刻
+  const hm = sleep.match(/(\d{1,2}:\d{2})/g) ?? []
+  const sleepStart = hm.length > 0 ? hm[0] : null
+  const sleepEnd = hm.length > 1 ? hm[1] : null
   const sleepHit = findMetric(sleep, 'sleep', cfgFieldAliases)
   const sleepMatch = !sleepHit && /(\d+(?:\.\d+)?)\s*(?:小时|个?h(?:ours?|rs?)?(?![a-z]))/i.exec(sleep)
   const exercised = sports.split(/\r?\n/).some((l) => l.trim().startsWith('-') && l.trim().length > 1)
@@ -233,10 +259,17 @@ function foldDay(date, markdown) {
   }
 
   const moodSection = pickSection(/情绪|^mood/i)
-  const moodLine = moodSection.split(/\r?\n/).find((l) => l.trim().startsWith('-'))
-  const moodRaw = moodLine
-    ? cleanTitle(moodLine.replace(/^-\s*/, '').replace(/（[^）]*(\d{1,2}:\d{2}|口述|实拍)[^）]*）/g, '')).slice(0, 24)
-    : null
+  // 2026-12-02 修：情绪段里混进「12:4x leo 裁定：……」这类流水行时，别把它当情绪。
+  // 规则：跳过带时间戳开头的行、以及去噪后还长于 20 字的行，取第一条像情绪的。
+  const moodBullets = moodSection.split(/\r?\n/).filter((l) => l.trim().startsWith('-'))
+  let moodRaw = null
+  for (const line of moodBullets) {
+    if (/^-\s*\d{1,2}:\d{2}/.test(line.trim())) continue
+    const text = cleanTitle(line.replace(/^-\s*/, '').replace(/（[^）]*(\d{1,2}:\d{2}|口述|实拍)[^）]*）/g, '')).slice(0, 24)
+    if (text.length === 0 || text.length > 20) continue
+    moodRaw = text
+    break
+  }
   // 「（未记录）/无/—/待记」不是情绪，别算成已打卡（2026-11-11 修）
   const moodText = moodRaw && !/^(（?未记录）?|无|—|-|待记|暂无)$/.test(moodRaw.trim()) ? moodRaw : null
 
@@ -258,6 +291,8 @@ function foldDay(date, markdown) {
     heartRate: metrics.heartRate ?? null,
     bmi: metrics.bmi ?? null,
     sleepHours: sleepHit ? sleepHit.value : sleepMatch ? Number(sleepMatch[1]) : null,
+    sleepStart,
+    sleepEnd,
     exercised,
     exerciseKm: exerciseKm === null ? null : Math.round(exerciseKm * 1000) / 1000,
     moodText,
@@ -320,6 +355,19 @@ async function foldHealth(vaultRoot, windowDays) {
     visceralFat: latest.visceralFat,
     sleepAvgHours: sleepAvg,
     sleepDays: sleepDays.length,
+    // 睡眠打卡（2026-12-02 leo）：最近一次就寝/起床 + 默认值，供看板一键打卡
+    sleep: (() => {
+      const last = sleepDays[0] ?? null
+      return {
+        today: last && last.sleepHours !== null
+          ? { date: last.date, start: last.sleepStart, end: last.sleepEnd, hours: last.sleepHours }
+          : null,
+        avgHours: sleepAvg,
+        days: sleepDays.length,
+        defaults: { start: cfgSleepStart, end: cfgSleepEnd },
+        week: [...days].reverse().map((d) => ({ date: d.date, hours: d.sleepHours, start: d.sleepStart, end: d.sleepEnd })),
+      }
+    })(),
     exerciseDays: days.filter((d) => d.exercised).length,
     vitals: {
       bodyFat: latest.bodyFat,
@@ -388,12 +436,21 @@ async function foldHealth(vaultRoot, windowDays) {
     weekKm: Math.round(days.reduce((sum, d) => sum + (d.exerciseKm ?? 0), 0) * 100) / 100,
     src: `_assistant/life/log/${latest.date}.md`,
     // 近 N 天序列（时间正序），供客户端画迷你趋势，不暴露给任何远端
-    series: [...days].reverse().map((d) => ({
-      date: d.date,
-      weightKg: d.weightKg,
-      sleepHours: d.sleepHours,
-      exercised: d.exercised,
-    })),
+    // 2026-12-02 leo：没称重的日子按「最近一次体重」延续（carried=true 标记），
+    // 否则折线图会跳过空白天、把时间轴压扁，看起来像断线/空白
+    series: (() => {
+      let lastW = null
+      return [...days].reverse().map((d) => {
+        if (d.weightKg !== null) lastW = d.weightKg
+        return {
+          date: d.date,
+          weightKg: d.weightKg !== null ? d.weightKg : lastW,
+          carried: d.weightKg === null && lastW !== null,
+          sleepHours: d.sleepHours,
+          exercised: d.exercised,
+        }
+      })
+    })(),
   }
 }
 
@@ -651,6 +708,10 @@ function foldAssets(markdown) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue
     const amount = Number(String(cells[iAmt] ?? '').replace(/[^\d.-]/g, ''))
     if (!Number.isFinite(amount) || amount <= 0) continue
+    // 2026-11-25 修：跳过「合计/总计」汇总行——它不是持仓，混进去会让总额翻倍、环图多切一块。
+    const cat = (cells[iCat] ?? '').trim()
+    const nm = (cells[iName] ?? '').trim()
+    if (/合计|总计/.test(cat) || /合计|总计/.test(nm)) continue
     rows.push({
       date,
       group: (cells[iCat] ?? '').trim() || '其他',
@@ -1105,6 +1166,8 @@ export async function apply(ctx, config) {
   if (Number.isFinite(config?.proteinTarget)) cfgProteinTarget = config.proteinTarget
   if (Number.isFinite(config?.proteinTolerance)) cfgProteinTolerance = config.proteinTolerance
   if (Number.isFinite(config?.fatGoalKg)) cfgFatGoalKg = config.fatGoalKg
+  if (isHHMM(config?.sleepStart)) cfgSleepStart = config.sleepStart
+  if (isHHMM(config?.sleepEnd)) cfgSleepEnd = config.sleepEnd
 
   /**
    * 候选 vault 根目录（按可靠性排序）：
@@ -1696,25 +1759,88 @@ export async function apply(ctx, config) {
     return json({ ok: true, value: { root, items } })
   }
 
+  /**
+   * 睡眠打卡（2026-12-02 leo）：一键把「几点睡、几点起」写进当天日志的 `## 睡眠` 段。
+   * 默认 23:30 睡 / 08:00 起（settings.sleepStart / sleepEnd 可改）；同一天重复打卡 = 覆盖旧记录。
+   */
+  const sleepHandler = async (req) => {
+    const root = await resolveVaultRoot()
+    if (root === null) return json({ ok: false, error: { code: 'lifeboard/vault-missing' } }, 404)
+    let body = {}
+    try { body = (await req.json()) ?? {} } catch { body = {} }
+    const start = isHHMM(body?.start) ? String(body.start).trim() : cfgSleepStart
+    const end = isHHMM(body?.end) ? String(body.end).trim() : cfgSleepEnd
+    const rawDate = typeof body?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.date.trim()) ? body.date.trim() : null
+    // 2026-12-02 leo：早上点「记下」记的是**昨晚**的觉，所以默认落到前一天
+    const yesterday = new Date()
+    yesterday.setDate(yesterday.getDate() - 1)
+    const date = rawDate ?? dayKey(yesterday)
+    const hours = sleepHoursBetween(start, end)
+    const entry = `- **${start} 睡 → ${end} 起**（${hours} 小时）`
+    const file = path.join(root, PATHS.logDir, `${date}.md`)
+    let text = ''
+    try { text = await readFile(file, 'utf8') } catch { text = `# ${date}\n` }
+    const lines = text.split('\n')
+    const isSleepRecord = (l) => /^\s*-/.test(l) && (/\d{1,2}:\d{2}/.test(l) || /\d+(?:\.\d+)?\s*小时/.test(l))
+    const idx = lines.findIndex((l) => /^##\s+睡眠/.test(l))
+    if (idx >= 0) {
+      let j = idx + 1
+      while (j < lines.length && !/^##\s/.test(lines[j])) j++
+      const kept = []
+      for (let k = idx + 1; k < j; k++) if (!isSleepRecord(lines[k])) kept.push(lines[k])
+      // 去掉正文里多出来的空行（保留一个尾空行）
+      while (kept.length > 0 && kept[kept.length - 1].trim() === '') kept.pop()
+      const rebuilt = [lines[idx], ...kept, kept.length > 0 ? '' : '', entry, '']
+      lines.splice(idx, j - idx, ...rebuilt)
+    } else {
+      while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop()
+      lines.push('', '## 睡眠', '', entry, '')
+    }
+    try {
+      const { writeFile } = await import('node:fs/promises')
+      await writeFile(file, lines.join('\n'), 'utf8')
+    } catch (error) {
+      return json({ ok: false, error: { code: 'lifeboard/write-failed', message: String(error) } }, 500)
+    }
+    logCache.delete(file)
+    return json({ ok: true, value: { date, start, end, hours, entry } })
+  }
+
   const moodHandler = async (req) => {
     const root = await resolveVaultRoot()
     if (root === null) return json({ ok: false, error: { code: 'lifeboard/vault-missing' } }, 404)
-    let mood = ''
-    try { mood = String((await req.json())?.mood ?? '').trim() } catch { mood = '' }
-    if (!MOODS.includes(mood)) return json({ ok: false, error: { code: 'lifeboard/bad-request' } }, 400)
-    const today = dayKey(new Date())
+    let body = {}
+    try { body = (await req.json()) ?? {} } catch { body = {} }
+    // 2026-12-02 leo：最新情绪支持手工改——传 text 走「替换当天最后一条」，传 mood 走原来的「打卡追加」
+    const freeText = typeof body?.text === 'string'
+      ? String(body.text).replace(/[\r\n]+/g, ' ').trim().slice(0, 24)
+      : ''
+    const mood = String(body?.mood ?? '').trim()
+    const replace = freeText !== ''
+    const value = replace ? freeText : mood
+    if (!replace && !MOODS.includes(mood)) return json({ ok: false, error: { code: 'lifeboard/bad-request' } }, 400)
+    const rawDate = typeof body?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.date.trim()) ? body.date.trim() : null
+    const today = rawDate ?? dayKey(new Date())
     const file = path.join(root, PATHS.logDir, `${today}.md`)
     let text = ''
     try { text = await readFile(file, 'utf8') } catch { text = `# ${today}\n` }
     const now = new Date()
     const stamp = `${pad(now.getHours())}:${pad(now.getMinutes())}`
-    const entry = `- **${mood}**（${stamp} 看板打卡）`
+    const entry = `- **${value}**（${stamp} 看板${replace ? '手改' : '打卡'}）`
     const lines = text.split('\n')
     const idx = lines.findIndex((l) => /^##\s+情绪/.test(l))
     if (idx >= 0) {
       let j = idx + 1
       while (j < lines.length && !/^##\s/.test(lines[j])) j++
-      lines.splice(j, 0, entry)
+      if (replace) {
+        // 替换段内最后一条 bullet（没有就追加）
+        let target = -1
+        for (let k = idx + 1; k < j; k++) if (/^\s*-/.test(lines[k])) target = k
+        if (target >= 0) lines[target] = entry
+        else lines.splice(j, 0, entry)
+      } else {
+        lines.splice(j, 0, entry)
+      }
     } else {
       while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop()
       lines.push('', '## 情绪', '', entry)
@@ -1726,7 +1852,7 @@ export async function apply(ctx, config) {
       return json({ ok: false, error: { code: 'lifeboard/write-failed', message: String(error) } }, 500)
     }
     logCache.delete(file)
-    return json({ ok: true, value: { date: today, mood, entry } })
+    return json({ ok: true, value: { date: today, mood: value, entry, replaced: replace } })
   }
 
   // e-ink 只读服务：局域网常显任务页（默认 8788，config.einkPort 覆盖；einkEnable=false 关闭）
@@ -1861,6 +1987,7 @@ export async function apply(ctx, config) {
   const okTask = registerRoute(ctx, '/api/lifeboard/task', taskHandler, 'lifeboard: task route')
   const okExcerpt = registerRoute(ctx, '/api/lifeboard/excerpt', excerptHandler, 'lifeboard: excerpt route')
   const okMood = registerRoute(ctx, '/api/lifeboard/mood', moodHandler, 'lifeboard: mood route')
+  const okSleep = registerRoute(ctx, '/api/lifeboard/sleep', sleepHandler, 'lifeboard: sleep route')
   const okProbe = registerRoute(ctx, '/api/lifeboard/probe', probeHandler, 'lifeboard: probe route')
   const okScan = registerRoute(ctx, '/api/lifeboard/scan', scanHandler, 'lifeboard: scan route')
   const okScaffold = registerRoute(ctx, '/api/lifeboard/scaffold', scaffoldHandler, 'lifeboard: scaffold route')
@@ -1876,4 +2003,5 @@ export async function apply(ctx, config) {
   if (!okTask) ctx.logger?.warn('lifeboard: connection fetch route unavailable, task endpoint not registered')
   if (!okExcerpt) ctx.logger?.warn('lifeboard: connection fetch route unavailable, excerpt endpoint not registered')
   if (!okMood) ctx.logger?.warn('lifeboard: connection fetch route unavailable, mood endpoint not registered')
+  if (!okSleep) ctx.logger?.warn('lifeboard: connection fetch route unavailable, sleep endpoint not registered')
 }
