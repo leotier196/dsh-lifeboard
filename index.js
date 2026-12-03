@@ -335,6 +335,16 @@ async function foldHealth(vaultRoot, windowDays) {
 
   const withWeight = days.filter((d) => d.weightKg !== null)
   const latest = days[0]
+  // 2026-12-03 leo：折线要满窗口——窗口内第一次称重之前的空白天，
+  // 用窗口外最近一次体重往回填（和 goal 基线同一套回查逻辑）
+  let seedW = null
+  if (withWeight.length > 0) {
+    for (let i = windowDays; i < 60; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)
+      const day = await readLogDay(vaultRoot, dayKey(d))
+      if (day && day.weightKg !== null) { seedW = day.weightKg; break }
+    }
+  }
   const previous = withWeight.find((d) => d.date !== latest.date && d.weightKg !== null)
   const sleepDays = days.filter((d) => d.sleepHours !== null)
   const sleepAvg = sleepDays.length
@@ -439,17 +449,25 @@ async function foldHealth(vaultRoot, windowDays) {
     // 2026-12-02 leo：没称重的日子按「最近一次体重」延续（carried=true 标记），
     // 否则折线图会跳过空白天、把时间轴压扁，看起来像断线/空白
     series: (() => {
-      let lastW = null
-      return [...days].reverse().map((d) => {
-        if (d.weightKg !== null) lastW = d.weightKg
-        return {
-          date: d.date,
-          weightKg: d.weightKg !== null ? d.weightKg : lastW,
-          carried: d.weightKg === null && lastW !== null,
-          sleepHours: d.sleepHours,
-          exercised: d.exercised,
-        }
-      })
+      // 2026-12-03 修：铺满整个日历窗口——没建日志文件的日子也要占位，
+      // 否则折线只剩「有文件的那几天」，看起来像只记了三五天
+      const byDate = new Map(days.map((d) => [d.date, d]))
+      const out = []
+      let lastW = seedW
+      for (let i = windowDays - 1; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)
+        const key = dayKey(d)
+        const day = byDate.get(key) ?? null
+        if (day && day.weightKg !== null) lastW = day.weightKg
+        out.push({
+          date: key,
+          weightKg: day && day.weightKg !== null ? day.weightKg : lastW,
+          carried: !(day && day.weightKg !== null) && lastW !== null,
+          sleepHours: day ? day.sleepHours : null,
+          exercised: day ? day.exercised : false,
+        })
+      }
+      return out
     })(),
   }
 }

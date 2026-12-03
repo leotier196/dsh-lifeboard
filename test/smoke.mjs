@@ -28,6 +28,8 @@ const gapDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 2)
 const gapKey = `${gapDay.getFullYear()}-${String(gapDay.getMonth() + 1).padStart(2, '0')}-${String(gapDay.getDate()).padStart(2, '0')}`
 const blankDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
 const blankKey = `${blankDay.getFullYear()}-${String(blankDay.getMonth() + 1).padStart(2, '0')}-${String(blankDay.getDate()).padStart(2, '0')}`
+const oldDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 10)
+const oldKey = `${oldDay.getFullYear()}-${String(oldDay.getMonth() + 1).padStart(2, '0')}-${String(oldDay.getDate()).padStart(2, '0')}`
 
 async function seed() {
   await mkdir(path.join(vault, '_assistant', 'life', 'log'), { recursive: true })
@@ -78,6 +80,15 @@ async function seed() {
 ## 三餐
 
 - 外食，未记
+`)
+  // 2026-12-03：窗口外（10 天前）还有一次称重 → 窗口头部空白天应往回填它
+  await writeFile(path.join(vault, '_assistant', 'life', 'log', `${oldKey}.md`), `# ${oldKey}
+
+## 健康
+
+| 指标 | 数值 |
+|:--|:--|
+| 体重 | **72.0 kg** |
 `)
   await writeFile(path.join(vault, '_assistant', 'TODO.md'), `# 待办
 
@@ -133,6 +144,10 @@ check('空白日体重沿用最近一次（2026-12-02 修）', (() => {
     Boolean(blank) && blank.weightKg === 71 && blank.carried === true &&
     ser.every((d) => d.date !== todayKey || d.weightKg === 70)
 })(), JSON.stringify(v.health?.series))
+check('窗口头部空白天用窗口外最近一次回填（2026-12-03 修）', (() => {
+  const ser = v.health?.series ?? []
+  return ser.length === 7 && ser[0].weightKg === 72 && ser[0].carried === true
+})(), JSON.stringify((v.health?.series ?? [])[0]))
 check('蛋白解析 26g（合计行）', v.health?.protein?.today?.grams === 26 && v.health.protein.today.partial === false)
 check('任务卡有 1 条待办', v.tasks?.available === true && v.tasks.openCount === 1)
 check('书架卡可用', v.shelf?.available === true && v.shelf.count === 1)
