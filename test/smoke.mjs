@@ -205,6 +205,18 @@ check('改路径能保存', r.ok === true)
 r = await call('/api/lifeboard/board', {})
 check('日志目录不存在 → 健康卡降级不报错', r.ok === true && (r.value.health === null || r.value.health.available === false))
 
+// 5b) 基线体重设置：指定 startWeightKg 后目标基线固定用它（2026-12-04）
+r = await call('/api/lifeboard/settings', { action: 'get' })
+r = await call('/api/lifeboard/settings', { action: 'save', values: Object.assign({}, r.value, { logDir: '_assistant/life/log', startWeightKg: 75 }) })
+r = await call('/api/lifeboard/board', {})
+check('设置 startWeightKg 后基线固定用它', r.value.health?.goal?.startWeight === 75, JSON.stringify(r.value.health?.goal))
+{
+  const g = await call('/api/lifeboard/settings', { action: 'get' })
+  const clean = Object.assign({}, g.value)
+  delete clean.startWeightKg
+  await call('/api/lifeboard/settings', { action: 'save', values: clean })
+}
+
 // 6) 空 vault 不崩
 const emptyVault = path.join(tmp, 'empty')
 await mkdir(emptyVault, { recursive: true })

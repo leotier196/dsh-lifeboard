@@ -40,7 +40,7 @@ let RUNTIME_CONFIG = {}
 /** 配置版本号：设置一改就 +1，让 vault 根缓存失效（否则切演示/换路径读的还是老目录） */
 let CONFIG_EPOCH = 0
 
-const SETTINGS_KEYS = ['vaultRoot', 'logDir', 'todoFile', 'assetsFile', 'financeFile', 'shelfDir', 'coverDir', 'excerptDir', 'backupDir', 'windowDays', 'proteinTarget', 'proteinTolerance', 'fatGoalKg', 'cards', 'demoMode', 'demoCoverDir', 'einkEnable', 'einkPort', 'einkKindleDir', 'fieldAliases', 'fieldAliasText', 'sleepStart', 'sleepEnd']
+const SETTINGS_KEYS = ['vaultRoot', 'logDir', 'todoFile', 'assetsFile', 'financeFile', 'shelfDir', 'coverDir', 'excerptDir', 'backupDir', 'windowDays', 'proteinTarget', 'proteinTolerance', 'fatGoalKg', 'startWeightKg', 'cards', 'demoMode', 'demoCoverDir', 'einkEnable', 'einkPort', 'einkKindleDir', 'fieldAliases', 'fieldAliasText', 'sleepStart', 'sleepEnd']
 
 function settingsFile() {
   return path.join(process.env.HOME || '', '.dsh', 'storages', 'dsh-lifeboard', 'settings.json')
@@ -93,6 +93,7 @@ function applySettings(settings) {
   if (Number.isFinite(settings?.proteinTarget)) cfgProteinTarget = settings.proteinTarget
   if (Number.isFinite(settings?.proteinTolerance)) cfgProteinTolerance = settings.proteinTolerance
   if (Number.isFinite(settings?.fatGoalKg)) cfgFatGoalKg = settings.fatGoalKg
+  cfgStartWeightKg = Number.isFinite(settings?.startWeightKg) ? settings.startWeightKg : null
   if (isHHMM(settings?.sleepStart)) cfgSleepStart = settings.sleepStart
   if (isHHMM(settings?.sleepEnd)) cfgSleepEnd = settings.sleepEnd
 }
@@ -172,6 +173,7 @@ let cfgProteinTarget = 130 // 可在 row config 用 proteinTarget 覆盖
 let cfgFieldAliases = {} // 字段映射表：{ weight: ['我的体重'], ... }（2026-11-10 M2）
 let cfgProteinTolerance = 0.05 // 达标容差（130 × 0.95 ≈ 124g 起算）
 let cfgFatGoalKg = 6.1 // 可在 row config 用 fatGoalKg 覆盖
+let cfgStartWeightKg = null // 设置 startWeightKg 后基线固定用它，不再自动回溯
 let cfgSleepStart = '23:30' // 睡眠打卡默认就寝（config.sleepStart 覆盖）
 let cfgSleepEnd = '08:00' // 睡眠打卡默认起床（config.sleepEnd 覆盖）
 let todoCache = null // { mtimeMs, value }
@@ -413,10 +415,11 @@ async function foldHealth(vaultRoot, windowDays) {
       const fatGoal = cfgFatGoalKg
       const latestW = latest.weightKg
       if (latestW === null) return null
-      // 起点取回溯窗口内**最早**一次体重（真·基线，固定不漂移）；
-      // 若取「最近一次」，窗口前滑时基线会跟着变轻，进度不升反降（12-04 实测 bug）
-      let startW = null
-      for (let i = 59; i >= windowDays; i--) {
+      // 基线优先级：设置 startWeightKg > 回溯窗口内**最早**一次体重（自动兜底）。
+      // 不能取「最近一次」：窗口前滑时基线会跟着变轻，进度不升反降（12-04 实测 bug）；
+      // 自动回溯也有 60 天上限，想永久固定请设置 startWeightKg。
+      let startW = cfgStartWeightKg
+      for (let i = 59; startW === null && i >= windowDays; i--) {
         const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)
         const day = await readLogDay(vaultRoot, dayKey(d))
         if (day && day.weightKg !== null) { startW = day.weightKg; break }
