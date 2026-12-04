@@ -159,6 +159,14 @@ check('书架卡可用', v.shelf?.available === true && v.shelf.count === 1)
 check('默认不含财务（敏感）', v.finance === undefined && v.assets === undefined)
 check('五卡默认全开（情绪/运动/睡眠 同卡三板块）', JSON.stringify(v.cards) === JSON.stringify({ health: true, tasks: true, assets: true, mood: true, shelf: true }), JSON.stringify(v.cards))
 
+// 语法自检（2026-12-04）：1.0.21 多一个括号直接把菜单搞没，smoke 此前不查 client.js 语法
+{
+  const { execSync } = await import('node:child_process')
+  let ok = true
+  try { execSync(`node --check ${JSON.stringify(new URL('../client.js', import.meta.url).pathname)}`, { stdio: 'pipe' }) } catch { ok = false }
+  check('client.js 语法可解析（node --check）', ok)
+}
+
 // CSS 卫生检查（2026-12-02）：括号不平衡会让后面的规则整段失效，波及其他卡片
 {
   const csrc = await readFileText(new URL('../client.js', import.meta.url))
