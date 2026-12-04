@@ -148,6 +148,11 @@ check('窗口头部空白天用窗口外最近一次回填（2026-12-03 修）',
   const ser = v.health?.series ?? []
   return ser.length === 7 && ser[0].weightKg === 72 && ser[0].carried === true
 })(), JSON.stringify((v.health?.series ?? [])[0]))
+check('目标基线取回溯期最早一次、不随窗口漂移（2026-12-04 修）', (() => {
+  const g = v.health?.goal
+  return Boolean(g) && g.startWeight === 72 && g.currentWeight === 70 &&
+    Math.abs(g.progress - 2 / 6.1) < 0.01
+})(), JSON.stringify(v.health?.goal))
 check('蛋白解析 26g（合计行）', v.health?.protein?.today?.grams === 26 && v.health.protein.today.partial === false)
 check('任务卡有 1 条待办', v.tasks?.available === true && v.tasks.openCount === 1)
 check('书架卡可用', v.shelf?.available === true && v.shelf.count === 1)

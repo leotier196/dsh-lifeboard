@@ -413,15 +413,16 @@ async function foldHealth(vaultRoot, windowDays) {
       const fatGoal = cfgFatGoalKg
       const latestW = latest.weightKg
       if (latestW === null) return null
-      // 起点优先取窗口外更早的体重（真·基线），否则退窗口内最早一次
+      // 起点取回溯窗口内**最早**一次体重（真·基线，固定不漂移）；
+      // 若取「最近一次」，窗口前滑时基线会跟着变轻，进度不升反降（12-04 实测 bug）
       let startW = null
-      for (let i = windowDays; i < 60; i++) {
+      for (let i = 59; i >= windowDays; i--) {
         const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)
         const day = await readLogDay(vaultRoot, dayKey(d))
         if (day && day.weightKg !== null) { startW = day.weightKg; break }
       }
       if (startW === null) {
-        for (const d of [...days].reverse()) if (d.weightKg !== null) { startW = d.weightKg; break }
+        for (const d of days) if (d.weightKg !== null) { startW = d.weightKg; break }
       }
       if (startW === null) return null
       const lost = Math.round((startW - latestW) * 10) / 10
